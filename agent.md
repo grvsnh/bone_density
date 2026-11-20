@@ -137,7 +137,7 @@ bone-age-ai/
    - `Dockerfile` uses **`rust:1.92-slim-trixie`** (edition 2024 + ONNX Runtime's libstdc++ ABI require Rust ≥ 1.92 and Debian 13) with `g++` for linking, then copies the statically linked binary into **`debian:trixie-slim`** (`libstdc++6`, `libgomp1`; ~185 MB image).
    - The prebuilt ONNX Runtime is statically linked, so no `.so` files are shipped. A `HEALTHCHECK` calls `GET /health`.
 3. **GitHub Pages (Frontend):**
-   - `.github/workflows/deploy-frontend.yml` builds `/frontend` with `trunk build --release --public-url "/<repo-name>/"` on push to `main` and deploys `frontend/dist/` via `upload-pages-artifact` + `deploy-pages` (no `gh-pages` branch).
+   - `.github/workflows/deploy-frontend.yml` builds `/frontend` with `trunk build --release --public-url "/<repo-name>/"` and deploys `frontend/dist/` via `upload-pages-artifact` + `deploy-pages` (no `gh-pages` branch). Auto-deploy on push is **disabled until launch**: the workflow is `workflow_dispatch`-only.
    - Repository Actions **variables** (not secrets): `BACKEND_URL=https://<hf-user>-<space-name>.hf.space` and optional `BACKEND_URL_FALLBACK=https://<mirror>-<space-name>.hf.space`. The workflow substitutes the `__BACKEND_URL__` / `__BACKEND_URL_FALLBACK__` placeholders in `frontend/index.html`.
    - Runtime override without rebuilding: `localStorage.setItem("boneage.backendUrls", "https://a.hf.space,https://b.hf.space")`.
 

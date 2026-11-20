@@ -186,7 +186,9 @@ frontmatter; the image is built by [`backend/Dockerfile`](./backend/Dockerfile).
 2. Repository **Settings → Variables → Actions**:
    - `BACKEND_URL=https://<user>-<space>.hf.space`
    - `BACKEND_URL_FALLBACK=https://<mirror>-<space>.hf.space` (optional)
-3. Push to `main` touching `frontend/**`, or run the workflow manually.
+3. Deployment is **manual-only for now**. When the backend is live, run
+   **Deploy frontend to GitHub Pages** from the Actions tab. Automatic
+   deployment on push is intentionally disabled until launch.
 
 ## Working on this repo
 

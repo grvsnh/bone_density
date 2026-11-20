@@ -233,7 +233,8 @@ Verify: `curl https://<user>-<space>.hf.space/health` shows
 2. Repository **Settings → Variables → Actions**:
    - `BACKEND_URL=https://<user>-<space>.hf.space`
    - `BACKEND_URL_FALLBACK=https://<backup>-<space>.hf.space` (optional)
-3. Push to `main` touching `frontend/**` (or run the workflow manually).
+3. Run **Deploy frontend to GitHub Pages** manually from the Actions tab.
+   Automatic deployment on push is disabled until launch.
 4. Verify the deployed page loads the WASM bundle and that a prediction reaches
    the Space (Network tab: `POST .../predict` → `200`).
 

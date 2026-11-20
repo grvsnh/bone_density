@@ -1,11 +1,8 @@
 name: Deploy frontend to GitHub Pages
 
+# Automatic deployment is intentionally disabled until launch. Run this
+# workflow manually from the Actions tab when Pages is ready.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "frontend/**"
-      - ".github/workflows/deploy-frontend.yml"
   workflow_dispatch:
 
 permissions:
