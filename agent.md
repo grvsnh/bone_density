@@ -3,12 +3,14 @@
 ## 1. Project Mission & Current Phase
 End-to-end automated pediatric skeletal maturity (bone age) web application built with a **locked two-stage ONNX vision pipeline** and a **100% Rust inference & GPU frontend stack**.
 
-- **Current Phase:** **PHASE 2 — Backend (`Axum` + `ort`) & Frontend (`Rune` WASM) Development + Free Cloud Deployment.**
+- **Current Phase:** **PHASE 2 — Backend (`Axum` + `ort`) and Frontend (`wgpu` WASM) implemented; free-tier deployment pending.**
+- **Frontend stack note:** The UI is a Rust + `wasm-bindgen` application built with **Trunk** and rendered with **`wgpu` 30 / WebGPU** directly. The original "Rune UI" label is retired — there is no Rune runtime, `.rn` file, or JavaScript framework. The GPU preview MUST always degrade to a Canvas2D path.
 - **ML Status (LOCKED):** Training, evaluation, and ONNX export are **100% complete**. Do **NOT** modify, re-run, or retrain anything inside `/ml` unless explicitly instructed by the user.
+- **GPU-is-optional rule:** GPU execution is a preference, never a requirement. Every GPU path (renderer or execution provider) must have a tested CPU/software fallback, and a failed GPU path must never fail the request.
 - **Zero-Cost Hosting Constraint (\$0/month):** Every piece of infrastructure MUST run on permanent free tiers with zero paid APIs, databases, or cloud credits:
   1. **Model Weights:** Hosted free on **Hugging Face Model Hub** (`yolo26n_hand.onnx`, `bone_age_convnext.onnx`).
-  2. **Rust Inference API (`/backend`):** Hosted free on **Hugging Face Spaces (Docker SDK, free CPU tier: 2 vCPU, 16 GB RAM)** exposing `POST /predict` and `GET /health` over HTTPS.
-  3. **Rust GPU Web Frontend (`/frontend`):** Compiled to `wasm32-unknown-unknown` and hosted free as static files on **GitHub Pages** (`https://<username>.github.io/<repo>/`).
+  2. **Rust Inference API (`/backend`):** Hosted free on **Hugging Face Spaces (Docker SDK, free CPU tier: 2 vCPU, 16 GB RAM)** exposing `POST /predict` and `GET /health` over HTTPS. GPU builds are optional and still fall back to the CPU provider.
+  3. **Rust GPU Web Frontend (`/frontend`):** Compiled to `wasm32-unknown-unknown` with Trunk and hosted free as static files on **GitHub Pages** (`https://<username>.github.io/<repo>/`). WebGPU is preferred; Canvas2D is the fallback.
 
 ---
 
@@ -31,29 +33,36 @@ Trained on the RSNA Pediatric Bone Age dataset (`12,611` radiographs) and verifi
 ## 3. Repository Structure
 ```text
 bone-age-ai/
-├── AGENTS.md                        # System contracts, architecture & agent guardrails
+├── agent.md                         # System contracts, architecture & agent guardrails
+├── README.md                        # Public overview, quick start, deployment & benchmarks
+├── CONTRIBUTING.md                  # Two-person ownership split, workflow & contract rules
+├── .github/workflows/
+│   └── deploy-frontend.yml          # Trunk build -> GitHub Pages (injects backend URLs)
 ├── ml/                              # [FROZEN / DO NOT EXECUTE] Completed ML artifacts & notebook
-│   ├── bone_age_yolo26_film_convnext_colab.ipynb
+│   ├── notebooks/bone_age_model.ipynb
 │   ├── benchmark_report.json
-│   └── models/                      # Local copies (git-ignored if >10MB; hosted on HF Hub)
-│       ├── yolo26n_hand.onnx
-│       └── bone_age_convnext.onnx
+│   ├── yolo26n_hand.onnx            # Hosted on HF Hub; local copy for development
+│   └── bone_age_convnext.onnx       # Hosted on HF Hub; local copy for development
 ├── backend/                         # [ACTIVE] Rust Axum + ort two-stage inference server
-│   ├── Cargo.toml
-│   ├── Dockerfile                   # Multi-stage Rust build -> slim Debian runtime for HF Spaces
+│   ├── Cargo.toml / Cargo.lock
+│   ├── Dockerfile                   # Rust 1.92/trixie build -> slim trixie runtime (HF Spaces)
+│   ├── .dockerignore
+│   ├── .env.example                 # Model sources, port, threads, logging
 │   ├── README.md                    # Hugging Face Space YAML frontmatter (sdk: docker, app_port: 7860)
 │   └── src/
-│       ├── main.rs                  # Axum router, CORS, health check, model bootstrap from HF Hub
+│       ├── main.rs                  # Axum router, CORS, health/predict, model retry loop
+│       ├── models.rs                # RAM model bootstrap + local/mirror/GPU->CPU fallbacks
 │       ├── inference.rs             # Stage 1 YOLO26n crop + CLAHE + Stage 2 ConvNeXt TTA
 │       ├── clahe.rs                 # Pure-Rust 8x8 tile CLAHE (clipLimit=2.0) matching OpenCV
 │       └── error.rs                 # Typed HTTP error responses (no panics)
-└── frontend/                        # [ACTIVE] Rust Rune GPU UI compiled to WebAssembly
-    ├── Cargo.toml
-    ├── Trunk.toml                   # GitHub Pages public_url & WASM build config
-    ├── index.html                   # Canvas mount + hidden <input type="file"> bridge
+└── frontend/                        # [ACTIVE] Rust wgpu UI compiled to WebAssembly
+    ├── Cargo.toml / Cargo.lock
+    ├── Trunk.toml                   # WASM build config; CI passes the Pages public_url
+    ├── index.html                   # Dark radiology UI, canvas mount, file input, endpoint metas
     └── src/
-        ├── main.rs                  # Rune wgpu UI, dark radiology theme, bbox overlay
-        └── api.rs                   # Browser fetch() multipart uploader to HF Space URL
+        ├── main.rs                  # UI state, file bridge, results, bbox overlay, fallback badge
+        ├── gpu.rs                   # wgpu renderer + Canvas2D fallback
+        └── api.rs                   # fetch() multipart uploader with endpoint fallback chain
 ```
 
 ---
@@ -89,10 +98,11 @@ bone-age-ai/
 
 - **Server Port:** Bind to `0.0.0.0:7860` (required default port for Hugging Face Docker Spaces).
 - **CORS:** Permissive CORS (`Access-Control-Allow-Origin: *`) so the static frontend on `*.github.io` can call the Hugging Face Space API directly.
-- **`GET /health`:** Returns `200 OK` JSON `{"status": "ok", "models_loaded": true}`.
-- **`POST /predict` (`multipart/form-data`):**
+- **`GET /health`:** Returns `200 OK` JSON `{"status": "ok", "models_loaded": true, "device": "cpu"}`. `device` reports the execution provider that actually committed (`cpu`, `cuda`, `directml`, `coreml`, or `mixed (per-stage fallback)`).
+  - While models are loading, or after a model-source failure, health stays `200 OK` with `{"status": "degraded", "models_loaded": false, "device": "none"}`; the server retries the configured sources every 60 s.
+- **`POST /predict` (`multipart/form-data`, max 32 MB):**
   - `image`: binary file (`png`, `jpg`, `jpeg`, `webp`).
-  - `sex`: string (`"male"` or `"female"`, case-insensitive).
+  - `sex`: string (`"male"` or `"female"`, case-insensitive; `m`/`f`/`boy`/`girl` accepted as aliases).
 - **`200 OK` JSON Response:**
 ```json
 {
@@ -103,15 +113,17 @@ bone-age-ai/
   "inference_ms": 48.3
 }
 ```
-- **Error Responses:** `400 Bad Request` (invalid image, missing sex, or OOD rejection) and `500 Internal Server Error` (ONNX runtime failure), returned as `{"error": "<message>"}`.
+- **Error Responses:** `400 Bad Request` (invalid/oversized image, missing sex, or OOD rejection), `503 Service Unavailable` (models not loaded yet — retry shortly), and `500 Internal Server Error` (ONNX runtime failure), all returned as `{"error": "<message>"}`. Internal details are logged, never returned.
 
 ---
 
 ## 6. Zero-Cost Deployment Architecture ($0/Month)
 
 1. **Hugging Face Model Hub:**
-   - Upload `yolo26n_hand.onnx` and `bone_age_convnext.onnx` to a public HF Model repository (`https://huggingface.co<hf-user>/bone-age-onnx`).
-   - Keeps GitHub repository lightweight (no Git LFS bandwidth limits) and lets the Docker container download weights at build or startup time.
+   - Upload `yolo26n_hand.onnx` and `bone_age_convnext.onnx` to a public HF Model repository (`https://huggingface.co/<hf-user>/bone-age-onnx`).
+   - Keeps the GitHub repository lightweight (no Git LFS bandwidth limits). Weights are **not** baked into the Docker image.
+   - The container downloads weights at startup and loads them with `commit_from_memory`; nothing is written to disk.
+   - Config: `MODEL_REPO` (primary), `MODEL_MIRROR_REPO` (optional fallback), `MODEL_BASE_URLS` (explicit bases), `MODEL_DIR` (local/dev use), and `MODEL_ALLOW_LOCAL` (`true` by default; set `false` to force remote sources).
 2. **Hugging Face Spaces (Backend):**
    - Create a free **Docker Space** (`CPU basic · 2 vCPU · 16 GB RAM · Free`).
    - `backend/README.md` must start with:
@@ -122,16 +134,35 @@ bone-age-ai/
      app_port: 7860
      ---
      ```
-   - `Dockerfile` uses `rust:1.83-slim` to compile `--release` and copies the binary + downloaded `.onnx` files into `debian:bookworm-slim` (`<120 MB` image).
+   - `Dockerfile` uses **`rust:1.92-slim-trixie`** (edition 2024 + ONNX Runtime's libstdc++ ABI require Rust ≥ 1.92 and Debian 13) with `g++` for linking, then copies the statically linked binary into **`debian:trixie-slim`** (`libstdc++6`, `libgomp1`; ~185 MB image).
+   - The prebuilt ONNX Runtime is statically linked, so no `.so` files are shipped. A `HEALTHCHECK` calls `GET /health`.
 3. **GitHub Pages (Frontend):**
-   - Build `/frontend` with `trunk build --release --public-url "/<repo-name>/"` via GitHub Actions on push to `main`.
-   - Deploy `frontend/dist/` to `gh-pages` branch.
-   - Configure `BACKEND_URL` in frontend to point to `https://<hf-user>-<space-name>.hf.space`.
+   - `.github/workflows/deploy-frontend.yml` builds `/frontend` with `trunk build --release --public-url "/<repo-name>/"` on push to `main` and deploys `frontend/dist/` via `upload-pages-artifact` + `deploy-pages` (no `gh-pages` branch).
+   - Repository Actions **variables** (not secrets): `BACKEND_URL=https://<hf-user>-<space-name>.hf.space` and optional `BACKEND_URL_FALLBACK=https://<mirror>-<space-name>.hf.space`. The workflow substitutes the `__BACKEND_URL__` / `__BACKEND_URL_FALLBACK__` placeholders in `frontend/index.html`.
+   - Runtime override without rebuilding: `localStorage.setItem("boneage.backendUrls", "https://a.hf.space,https://b.hf.space")`.
 
 ---
 
-## 7. Agent Guardrails & Coding Rules
+## 7. Fallback & Resilience Matrix (Required)
+
+| Layer | Preferred | Fallback |
+| :--- | :--- | :--- |
+| Preview rendering | WebGPU via `wgpu` (WGSL window/level) | Canvas2D + CSS filters when `navigator.gpu` is absent, no adapter/device, or surface failure |
+| Compute | CUDA / DirectML / CoreML execution provider (opt-in compile features) | CPU execution provider, per session; never fails the request |
+| Weight source | Local `MODEL_DIR` (development) | `MODEL_BASE_URLS` → `MODEL_REPO` → `MODEL_MIRROR_REPO` |
+| Startup | Both sessions loaded | Serve `degraded` health, retry every 60 s, return `503` from `/predict` until ready |
+| Client endpoint | Primary Space (meta tag) | Runtime `localStorage` override → fallback meta → localhost (dev) → same-origin `/api` proxy |
+| GPU build on missing driver | GPU execution provider | Automatic CPU session rebuild with a warning log |
+
+A GPU-only path with no fallback is a **release blocker**. The frontend must remain usable on browsers without WebGPU, and the backend must remain usable on the free CPU Space.
+
+---
+
+## 8. Agent Guardrails & Coding Rules
 1. **Do Not Touch `/ml`:** Never run training scripts, modify `.ipynb`, or alter `.onnx` files in `/ml`.
-2. **Zero Panics in Rust:** Never call `.unwrap()` or `.expect()` inside request handlers (`inference.rs`, `main.rs`). Use `?` with a custom `AppError` enum implementing `axum::response::IntoResponse`.
-3. **Stateless & HIPAA-Safe:** Process uploaded X-rays strictly in RAM (`Bytes` -> `DynamicImage`). Never write user images to disk or log patient data.
-4. **WASM Browser Bridge:** In `/frontend`, use `web-sys` (`HtmlInputElement`, `FileReader`, `FormData`, `web_sys::window().fetch_with_request`) to bridge browser file selection and HTTP requests cleanly into Rune's `wgpu` UI state.
+2. **Zero Panics in Rust:** Never call `.unwrap()` or `.expect()` inside request handlers (`inference.rs`, `models.rs`, `main.rs`). Use `?` with the custom `AppError` enum implementing `axum::response::IntoResponse`.
+3. **Stateless & HIPAA-Safe:** Process uploaded X-rays strictly in RAM (`Bytes` -> `DynamicImage`). Never write user images to disk or log patient data. Model weights are the only downloaded artifacts and are held in RAM.
+4. **WASM Browser Bridge:** In `/frontend`, use `web-sys` (`File`/`Blob`, `FormData`, `fetch_with_request`) to bridge file selection and HTTP requests into the `wgpu` UI state. Do not add a JavaScript framework or reintroduce a Rune dependency.
+5. **Fallbacks Are Contracts:** Keep the matrix in §7 intact when changing renderer, compute, model-source, or upload logic. Update `/health.device` to reflect the provider that actually committed.
+6. **Contract Changes Are Joint:** Endpoint fields, status codes, preprocessing constants, thresholds and model filenames are frozen unless both owners agree. Follow the process in `CONTRIBUTING.md` §5.
+7. **Ownership:** `backend/**` (including HF deployment) belongs to the backend owner; `frontend/**` and the Pages workflow belong to the frontend owner. Shared docs and contracts require co-review. See `CONTRIBUTING.md` §2.

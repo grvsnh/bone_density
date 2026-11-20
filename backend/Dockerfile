@@ -14,8 +14,8 @@
 
 FROM rust:1.92-slim-trixie AS builder
 
-# ort 2.0.0-rc.15 requires rustc >= 1.92; the old 1.83 base image in AGENTS.md
-# predates that requirement.
+# ort 2.0.0-rc.15 requires rustc >= 1.92 and a newer libstdc++ ABI than
+# Debian 12 provides, hence the Debian 13 (trixie) base.
 # g++ provides libstdc++ for linking the prebuilt ONNX Runtime archive.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates g++ \
