@@ -1,0 +1,12 @@
+[build]
+target = "index.html"
+dist = "dist"
+# The deploy workflow passes the real GitHub Pages prefix:
+#   trunk build --release --public-url "/<repo-name>/"
+# Local dev and root-domain hosting use "/".
+public_url = "/"
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080
+open = false

@@ -1,0 +1,589 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bone Age — Pediatric Skeletal Maturity</title>
+    <meta name="color-scheme" content="dark" />
+    <!--
+      Backend endpoints. CI replaces __BACKEND_URL__ / __BACKEND_URL_FALLBACK__
+      with repository variables. Locally the placeholder resolves to
+      http://127.0.0.1:7860. Users can override at runtime from the browser
+      console:
+        localStorage.setItem("boneage.backendUrls", "https://a.hf.space,https://b.hf.space")
+    -->
+    <meta name="bone-age-backend" content="__BACKEND_URL__" />
+    <meta name="bone-age-backend-fallback" content="__BACKEND_URL_FALLBACK__" />
+    <link data-trunk rel="rust" />
+    <style>
+      :root {
+        --bg: #06090d;
+        --panel: #0c1218;
+        --panel-2: #111a22;
+        --line: #1d2b36;
+        --line-bright: #294250;
+        --text: #e6f1f7;
+        --muted: #7f97a6;
+        --teal: #4fd1c5;
+        --teal-dim: #1f6f68;
+        --amber: #f6ad55;
+        --red: #fc8181;
+        --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+        --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+
+      * { box-sizing: border-box; }
+
+      html, body {
+        margin: 0;
+        min-height: 100%;
+        background:
+          radial-gradient(1100px 520px at 12% -10%, rgba(79, 209, 197, 0.09), transparent 60%),
+          radial-gradient(900px 500px at 92% 0%, rgba(79, 130, 209, 0.07), transparent 55%),
+          var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        font-size: 15px;
+        line-height: 1.55;
+      }
+
+      body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
+        background-size: 44px 44px;
+        mask-image: radial-gradient(circle at 50% 0%, black, transparent 75%);
+        z-index: 0;
+      }
+
+      .shell {
+        position: relative;
+        z-index: 1;
+        max-width: 1240px;
+        margin: 0 auto;
+        padding: 26px 22px 56px;
+      }
+
+      header.top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        flex-wrap: wrap;
+        padding-bottom: 20px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .brand { display: flex; gap: 14px; align-items: center; }
+
+      .mark {
+        width: 44px;
+        height: 44px;
+        flex: 0 0 auto;
+        border: 1px solid var(--line-bright);
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        background: linear-gradient(160deg, #0e1a20, #0a1116);
+        box-shadow: inset 0 0 24px rgba(79, 209, 197, 0.08);
+      }
+
+      .mark svg { width: 25px; height: 25px; }
+
+      h1 {
+        margin: 0;
+        font-size: 21px;
+        letter-spacing: -0.02em;
+        font-weight: 650;
+      }
+
+      .brand p {
+        margin: 2px 0 0;
+        color: var(--muted);
+        font-size: 12.5px;
+        letter-spacing: 0.01em;
+      }
+
+      .bench {
+        display: flex;
+        gap: 18px;
+        flex-wrap: wrap;
+        align-items: center;
+        padding: 10px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(12, 18, 24, 0.7);
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .bench b { color: var(--text); font-weight: 600; }
+      .bench .dot {
+        width: 7px; height: 7px; border-radius: 50%;
+        background: var(--teal);
+        box-shadow: 0 0 10px var(--teal);
+        display: inline-block;
+        margin-right: 6px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
+        gap: 18px;
+        margin-top: 20px;
+        align-items: start;
+      }
+
+      @media (max-width: 900px) {
+        .grid { grid-template-columns: 1fr; }
+      }
+
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: linear-gradient(180deg, rgba(17, 26, 34, 0.85), rgba(9, 14, 19, 0.92));
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+        overflow: hidden;
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 13px 16px;
+        border-bottom: 1px solid var(--line);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .tag {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.05em;
+        padding: 3px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--line-bright);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .tag.gpu { color: var(--teal); border-color: var(--teal-dim); background: rgba(79, 209, 197, 0.07); }
+      .tag.cpu { color: var(--amber); border-color: #6b4a20; background: rgba(246, 173, 85, 0.07); }
+
+      .drop {
+        margin: 16px;
+        border: 1px dashed var(--line-bright);
+        border-radius: 12px;
+        min-height: 220px;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        padding: 26px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+        background:
+          repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0 10px, transparent 10px 20px);
+      }
+
+      .drop:hover, .drop.dragover {
+        border-color: var(--teal-dim);
+        background: rgba(79, 209, 197, 0.04);
+      }
+
+      .drop.compact {
+        min-height: 0;
+        padding: 12px;
+        margin-bottom: 10px;
+      }
+
+      .drop.compact .drop-visual { display: none; }
+      .drop.compact .formats { display: none; }
+      .drop.compact strong { font-size: 12.5px; }
+      .drop.compact span { font-size: 11.5px; }
+
+      .drop strong { display: block; font-size: 14px; margin-bottom: 4px; }
+      .drop span { color: var(--muted); font-size: 12.5px; }
+      .drop .formats {
+        display: block;
+        margin-top: 12px;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        color: #5f7787;
+      }
+
+      .drop-visual {
+        width: 58px; height: 58px;
+        margin: 0 auto 14px;
+        border-radius: 14px;
+        border: 1px solid var(--line-bright);
+        display: grid; place-items: center;
+        color: var(--teal);
+        background: rgba(79, 209, 197, 0.05);
+      }
+
+      .preview-wrap {
+        position: relative;
+        margin: 0 16px 16px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+        background: #03060a;
+        display: none;
+      }
+
+      .preview-wrap.visible { display: block; }
+      .preview-wrap canvas { display: block; width: 100%; height: auto; }
+
+      .bbox {
+        position: absolute;
+        border: 1.5px solid var(--teal);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 22px rgba(79, 209, 197, 0.28);
+        border-radius: 3px;
+        pointer-events: none;
+        display: none;
+      }
+
+      .bbox.visible { display: block; }
+      .bbox::after {
+        content: "HAND ROI";
+        position: absolute;
+        top: -20px;
+        left: -1.5px;
+        background: var(--teal);
+        color: #04211f;
+        font-family: var(--mono);
+        font-size: 9px;
+        letter-spacing: 0.09em;
+        padding: 2px 6px;
+        border-radius: 3px 3px 0 0;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        padding: 0 16px 16px;
+        align-items: flex-end;
+      }
+
+      .field { display: grid; gap: 6px; }
+      .field label {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      select, input[type="range"] {
+        font-family: var(--sans);
+        color: var(--text);
+        background: #0a1218;
+        border: 1px solid var(--line-bright);
+        border-radius: 8px;
+        padding: 8px 10px;
+        font-size: 13px;
+        min-width: 132px;
+      }
+
+      select:focus, input:focus { outline: 1px solid var(--teal-dim); outline-offset: 1px; }
+
+      input[type="range"] { min-width: 110px; padding: 0; accent-color: var(--teal); height: 30px; }
+
+      .btn-row { display: flex; gap: 10px; flex-wrap: wrap; padding: 0 16px 16px; }
+
+      button {
+        font-family: var(--sans);
+        font-size: 13.5px;
+        font-weight: 600;
+        border-radius: 9px;
+        padding: 10px 18px;
+        border: 1px solid var(--line-bright);
+        background: #101c24;
+        color: var(--text);
+        cursor: pointer;
+        transition: transform 0.08s ease, filter 0.15s ease, background 0.15s ease;
+      }
+
+      button:hover:not(:disabled) { filter: brightness(1.15); }
+      button:active:not(:disabled) { transform: translateY(1px); }
+      button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+      button.primary {
+        background: linear-gradient(180deg, #59e0d3, #3aa79d);
+        border-color: #6be8db;
+        color: #032421;
+        min-width: 168px;
+      }
+
+      .hint {
+        padding: 0 16px 16px;
+        color: #5f7787;
+        font-size: 11.5px;
+        font-family: var(--mono);
+      }
+
+      .error {
+        margin: 0 16px 16px;
+        border: 1px solid #6d2f2f;
+        background: rgba(252, 129, 129, 0.07);
+        color: #ffc9c9;
+        border-radius: 9px;
+        padding: 10px 12px;
+        font-size: 12.5px;
+        display: none;
+        white-space: pre-wrap;
+      }
+
+      .error.visible { display: block; }
+
+      .result {
+        padding: 18px 16px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .result-label {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 4px;
+      }
+
+      .age {
+        font-family: var(--mono);
+        font-size: 46px;
+        line-height: 1.05;
+        letter-spacing: -0.045em;
+        color: var(--teal);
+        font-weight: 600;
+      }
+
+      .age small { font-size: 17px; color: var(--muted); letter-spacing: 0; margin-left: 5px; font-weight: 400; }
+      .age-sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+
+      .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
+
+      .metric { background: #0b1218; padding: 13px 16px; }
+      .metric .k {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .metric .v { font-family: var(--mono); font-size: 14px; margin-top: 3px; color: var(--text); }
+
+      .placeholder {
+        padding: 34px 18px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .placeholder .lines {
+        width: 64px; height: 44px; margin: 0 auto 12px;
+        background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 2px no-repeat,
+                    linear-gradient(var(--line), var(--line)) 0 22px / 100% 2px no-repeat;
+        opacity: 0.8;
+      }
+
+      .meta {
+        padding: 13px 16px;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: #5f7787;
+        display: grid;
+        gap: 5px;
+        word-break: break-all;
+      }
+
+      .meta b { color: var(--muted); font-weight: 500; }
+
+      .subgrid { display: grid; gap: 14px; }
+
+      .notes {
+        margin-top: 16px;
+        padding: 13px 16px;
+        font-size: 11.5px;
+        color: #6d8493;
+        border-top: 1px solid var(--line);
+      }
+
+      footer.bottom {
+        margin-top: 26px;
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        color: #526a79;
+        font-size: 11.5px;
+        font-family: var(--mono);
+        border-top: 1px solid var(--line);
+        padding-top: 16px;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 10px;
+        color: var(--muted);
+      }
+
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="top">
+        <div class="brand">
+          <div class="mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 3v4M12 2v5M17 3v4" stroke="#4fd1c5" />
+              <path d="M5 7h14l1.5 6.5a6.5 6.5 0 0 1-6.3 8H9.8a6.5 6.5 0 0 1-6.3-8L5 7Z" />
+              <path d="M9 13h6M9 16.5h4" stroke="#4fd1c5" opacity=".8" />
+            </svg>
+          </div>
+          <div>
+            <h1>Pediatric Bone Age</h1>
+            <p>Two-stage skeletal maturity assessment · YOLO26n + ConvNeXt · Rust end-to-end</p>
+          </div>
+        </div>
+        <div class="bench" role="status" aria-label="Validated model benchmarks">
+          <span><span class="dot"></span>MODELS LOCKED</span>
+          <span>MAE <b>6.98 mo</b></span>
+          <span>RMSE <b>10.74 mo</b></span>
+          <span>mAP@50 <b>98.35%</b></span>
+        </div>
+      </header>
+
+      <div class="grid">
+        <section class="panel" aria-labelledby="study-title">
+          <div class="panel-head">
+            <span id="study-title">Study Workspace</span>
+            <span class="tag" id="renderer-tag">renderer: detecting…</span>
+          </div>
+
+          <div class="drop" id="drop-zone" role="button" tabindex="0" aria-label="Upload hand radiograph">
+            <div>
+              <div class="drop-visual" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 16V4m0 0L7 9m5-5 5 5" />
+                  <path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" />
+                </svg>
+              </div>
+              <strong>Drop a hand radiograph</strong>
+              <span>or click to select a file from this device</span>
+              <span class="formats">PNG · JPG · JPEG · WEBP — processed in memory, never stored</span>
+            </div>
+          </div>
+          <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          <div class="hint" id="file-name">No study loaded.</div>
+
+          <div class="preview-wrap" id="preview-wrap">
+            <canvas id="preview-canvas" aria-label="Radiograph preview"></canvas>
+            <div class="bbox" id="bbox"></div>
+          </div>
+
+          <div class="controls">
+            <div class="field">
+              <label for="sex">Patient sex</label>
+              <select id="sex">
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="brightness">Brightness <span id="brightness-val">0.00</span></label>
+              <input id="brightness" type="range" min="-0.35" max="0.35" step="0.01" value="0" />
+            </div>
+            <div class="field">
+              <label for="contrast">Contrast <span id="contrast-val">0.00</span></label>
+              <input id="contrast" type="range" min="-0.6" max="0.9" step="0.01" value="0" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="primary" id="predict-btn" disabled>Assess bone age</button>
+            <button id="reset-btn" disabled>Clear</button>
+          </div>
+
+          <div class="error" id="error" role="alert"></div>
+          <div class="hint" style="padding-top: 0">
+            Window/level is applied on the GPU (WebGPU) and falls back to Canvas2D automatically.
+          </div>
+        </section>
+
+        <aside class="panel" aria-labelledby="result-title">
+          <div class="panel-head">
+            <span id="result-title">Assessment</span>
+            <span class="tag" id="latency-tag" hidden>—</span>
+          </div>
+
+          <div id="result-empty" class="placeholder">
+            <div class="lines" aria-hidden="true"></div>
+            Awaiting a study.<br />
+            Results appear here after inference.
+          </div>
+
+          <div id="result-card" hidden>
+            <div class="result">
+              <div class="result-label">Estimated bone age</div>
+              <div class="age"><span id="age-months">—</span><small>months</small></div>
+              <div class="age-sub"><span id="age-years">—</span> years · holdout MAE 6.98 mo</div>
+            </div>
+            <div class="metrics">
+              <div class="metric">
+                <div class="k">Detector confidence</div>
+                <div class="v" id="hand-confidence">—</div>
+              </div>
+              <div class="metric">
+                <div class="k">Server latency</div>
+                <div class="v" id="inference-ms">—</div>
+              </div>
+              <div class="metric">
+                <div class="k">Hand ROI (norm.)</div>
+                <div class="v" id="bbox-coords">—</div>
+              </div>
+              <div class="metric">
+                <div class="k">Stage 1 mAP@50</div>
+                <div class="v">98.35%</div>
+              </div>
+            </div>
+            <div class="meta">
+              <div><b>endpoint</b> <span id="endpoint-used">—</span></div>
+              <div><b>renderer</b> <span id="renderer-used">—</span></div>
+            </div>
+          </div>
+
+          <div class="notes">
+            Sex is a model input and drives the FiLM conditioning. Estimates are for
+            research and education; not a diagnosis. Always correlate with clinical
+            history and a radiologist.
+          </div>
+        </aside>
+      </div>
+
+      <footer class="bottom">
+        <span>BONE-AGE-AI · RUST INFERENCE + WASM UI</span>
+        <span class="pill">zero-cost deployment</span>
+        <span>images processed in RAM · no patient data logged</span>
+      </footer>
+    </div>
+  </body>
+</html>

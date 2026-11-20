@@ -1,0 +1,60 @@
+[package]
+name = "bone-age-frontend"
+version = "0.1.0"
+edition = "2021"
+description = "Rust/WASM GPU frontend for pediatric bone age assessment"
+license = "MIT"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+js-sys = "0.3"
+console_error_panic_hook = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+bytemuck = "1"
+# Enables `HasWindowHandle` for `web_sys::HtmlCanvasElement`, which wgpu 30
+# requires to create a surface from the canvas.
+raw-window-handle = { version = "0.6", features = ["wasm-bindgen-0-2"] }
+wgpu = { version = "=30.0.2", default-features = false, features = ["std", "webgpu", "wgsl"] }
+web-sys = { version = "0.3", features = [
+  "console",
+  "Blob",
+  "CanvasRenderingContext2d",
+  "CssStyleDeclaration",
+  "DataTransfer",
+  "Document",
+  "DomTokenList",
+  "DragEvent",
+  "Element",
+  "Event",
+  "EventTarget",
+  "File",
+  "FileList",
+  "FormData",
+  "Headers",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "HtmlInputElement",
+  "HtmlSelectElement",
+  "ImageData",
+  "KeyboardEvent",
+  "Location",
+  "Navigator",
+  "Node",
+  "NodeList",
+  "Request",
+  "RequestInit",
+  "RequestMode",
+  "Response",
+  "Storage",
+  "Url",
+  "Window",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

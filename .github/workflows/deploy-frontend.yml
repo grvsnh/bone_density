@@ -1,0 +1,71 @@
+name: Deploy frontend to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (wasm target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "frontend -> target"
+
+      - name: Install Trunk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+
+      - name: Inject backend endpoints
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          BACKEND_URL_FALLBACK: ${{ vars.BACKEND_URL_FALLBACK }}
+        run: |
+          # Repository variables (Settings -> Variables -> Actions):
+          #   BACKEND_URL          = https://<user>-<space>.hf.space
+          #   BACKEND_URL_FALLBACK = optional second Space / mirror
+          sed -i "s|__BACKEND_URL_FALLBACK__|${BACKEND_URL_FALLBACK}|g" frontend/index.html
+          sed -i "s|__BACKEND_URL__|${BACKEND_URL}|g" frontend/index.html
+
+      - name: Build WASM bundle
+        run: |
+          cd frontend
+          trunk build --release --public-url "/${GITHUB_REPOSITORY#*/}/"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,28 @@
+# Rust
+target/
+**/target/
+Cargo.lock.bak
+
+# Trunk / frontend output
+frontend/dist/
+frontend/.trunk/
+*.wasm
+*.wasm.map
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+backend/.env
+
+# Model weights: keep the GitHub repo lightweight. Weights are hosted on the
+# Hugging Face Model Hub (see AGENTS.md §6). `ml/` remains read-only for local
+# development if the files are already present on disk.
+ml/*.onnx
+ml/*.zip
+
+# OS / editor noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
