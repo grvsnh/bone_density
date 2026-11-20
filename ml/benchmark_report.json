@@ -1,0 +1,11 @@
+{
+  "stage1_detector": "yolo26n_hand.onnx",
+  "stage1_map50": 0.9835,
+  "stage2_regressor": "bone_age_convnext.onnx",
+  "test_mae_months": 6.98,
+  "test_rmse_months": 10.74,
+  "male_mae_months": 6.76,
+  "female_mae_months": 7.23,
+  "within_6m_pct": 59.11,
+  "within_12m_pct": 84.87
+}
