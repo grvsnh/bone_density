@@ -52,16 +52,6 @@ async fn boot() {
 
     let endpoints = api::endpoints(&document);
     let preview = Preview::new(canvas).await;
-    let renderer = preview.mode();
-
-    if let Some(tag) = by_id::<HtmlElement>("renderer-tag") {
-        tag.set_text_content(Some(&format!("renderer: {renderer}")));
-        let class = if renderer == "WebGPU" { "gpu" } else { "cpu" };
-        let _ = tag.class_list().add_1(class);
-    }
-    if let Some(tag) = by_id::<HtmlElement>("renderer-used") {
-        tag.set_text_content(Some(renderer));
-    }
 
     let state = Rc::new(RefCell::new(AppState {
         preview: Some(preview),
@@ -282,6 +272,19 @@ async fn load_file(file: File, state: Rc<RefCell<AppState>>) {
         canvas.set_height(height);
     }
 
+    hide_result();
+    hide_bbox();
+
+    // Make the canvas visible *before* drawing: WebGPU surfaces created while
+    // the element is `display:none` may never present their first frame.
+    if let Some(wrapper) = by_id::<HtmlElement>("preview-wrap") {
+        let _ = wrapper.class_list().add_1("visible");
+        let _ = wrapper.client_width();
+    }
+    if let Some(zone) = by_id::<HtmlElement>("drop-zone") {
+        let _ = zone.class_list().add_1("compact");
+    }
+
     {
         let mut state = match state.try_borrow_mut() {
             Ok(state) => state,
@@ -291,24 +294,16 @@ async fn load_file(file: File, state: Rc<RefCell<AppState>>) {
             preview.set_image(&preview_image);
             let (brightness, contrast) = read_levels();
             preview.set_levels(brightness, contrast);
+            preview.redraw();
         }
         state.file = Some(file.clone());
     }
 
-    hide_result();
-    hide_bbox();
-    if let Some(wrapper) = by_id::<HtmlElement>("preview-wrap") {
-        let _ = wrapper.class_list().add_1("visible");
-    }
-    if let Some(zone) = by_id::<HtmlElement>("drop-zone") {
-        let _ = zone.class_list().add_1("compact");
-    }
-    let renderer = state
-        .try_borrow()
-        .map(|state| state_renderer(&state))
-        .unwrap_or("unavailable");
+    // One deferred repaint after layout settles (surface presentation is
+    // asynchronous on WebGPU).
+    schedule_redraw(state.clone());
     set_file_status(&format!(
-        "{name} · {}×{} px · preview {renderer}",
+        "{name} · {}×{} px",
         decoded.width(),
         decoded.height()
     ));
@@ -377,29 +372,8 @@ fn show_result(prediction: &api::Prediction) {
 
     set_text("age-months", &format!("{:.1}", response.bone_age_months));
     set_text("age-years", &format!("{:.2}", response.bone_age_years));
-    set_text(
-        "hand-confidence",
-        &format!("{:.2}%", response.hand_confidence * 100.0),
-    );
-    set_text("inference-ms", &format!("{:.0} ms", response.inference_ms));
-    set_text(
-        "bbox-coords",
-        &format!(
-            "{:.2}, {:.2} → {:.2}, {:.2}",
-            response.hand_bbox_norm[0],
-            response.hand_bbox_norm[1],
-            response.hand_bbox_norm[2],
-            response.hand_bbox_norm[3],
-        ),
-    );
-    set_text("endpoint-used", &prediction.endpoint);
     set_hidden("result-empty", true);
     set_hidden("result-card", false);
-
-    if let Some(tag) = by_id::<HtmlElement>("latency-tag") {
-        tag.set_text_content(Some(&format!("{:.0} ms", response.inference_ms)));
-        tag.set_hidden(false);
-    }
 }
 
 fn show_bbox(bbox: &[f32; 4]) {
@@ -428,9 +402,6 @@ fn hide_bbox() {
 fn hide_result() {
     set_hidden("result-card", true);
     set_hidden("result-empty", false);
-    if let Some(tag) = by_id::<HtmlElement>("latency-tag") {
-        tag.set_hidden(true);
-    }
 }
 
 fn reset(state: &Rc<RefCell<AppState>>) {
@@ -444,7 +415,7 @@ fn reset(state: &Rc<RefCell<AppState>>) {
     hide_result();
     hide_bbox();
     clear_error();
-    set_file_status("No study loaded.");
+    set_file_status("No radiograph loaded.");
     set_busy(false, "Assess bone age");
     enable_predict(false);
     if let Some(wrapper) = by_id::<HtmlElement>("preview-wrap") {
@@ -487,18 +458,24 @@ fn enable_predict(enabled: bool) {
     }
 }
 
+fn schedule_redraw(state: Rc<RefCell<AppState>>) {
+    let callback = Closure::once_into_js(move || {
+        if let Ok(mut state) = state.try_borrow_mut() {
+            if let Some(preview) = state.preview.as_mut() {
+                preview.redraw();
+            }
+        }
+    });
+
+    if let Some(window) = web_sys::window() {
+        let _ = window.request_animation_frame(callback.unchecked_ref());
+    }
+}
+
 fn set_file_status(message: &str) {
     if let Some(element) = by_id::<HtmlElement>("file-name") {
         element.set_text_content(Some(message));
     }
-}
-
-fn state_renderer(state: &AppState) -> &'static str {
-    state
-        .preview
-        .as_ref()
-        .map(Preview::mode)
-        .unwrap_or("unavailable")
 }
 
 fn read_sex() -> String {

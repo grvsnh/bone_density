@@ -3,8 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bone Age — Pediatric Skeletal Maturity</title>
-    <meta name="color-scheme" content="dark" />
+    <title>Pediatric Bone Age — Ossify</title>
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#f3efe4" />
+    <meta
+      name="description"
+      content="Pediatric skeletal maturity assessment from a hand radiograph."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23141713'/%3E%3Cg fill='%23f3efe4'%3E%3Crect x='12' y='8' width='8' height='16' rx='4'/%3E%3Ccircle cx='12' cy='9' r='3.4'/%3E%3Ccircle cx='20' cy='9' r='3.4'/%3E%3Ccircle cx='12' cy='23' r='3.4'/%3E%3Ccircle cx='20' cy='23' r='3.4'/%3E%3C/g%3E%3C/svg%3E"
+    />
     <!--
       Backend endpoints. CI replaces __BACKEND_URL__ / __BACKEND_URL_FALLBACK__
       with repository variables. Locally the placeholder resolves to
@@ -14,493 +23,982 @@
     -->
     <meta name="bone-age-backend" content="__BACKEND_URL__" />
     <meta name="bone-age-backend-fallback" content="__BACKEND_URL_FALLBACK__" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap"
+      rel="stylesheet"
+    />
     <link data-trunk rel="rust" />
     <style>
+      /* ---------------------------------------------------------------- tokens */
       :root {
-        --bg: #06090d;
-        --panel: #0c1218;
-        --panel-2: #111a22;
-        --line: #1d2b36;
-        --line-bright: #294250;
-        --text: #e6f1f7;
-        --muted: #7f97a6;
-        --teal: #4fd1c5;
-        --teal-dim: #1f6f68;
-        --amber: #f6ad55;
-        --red: #fc8181;
-        --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
-        --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --paper: #f3efe4;
+        --ink: #141713;
+        --ink-soft: #42473e;
+        --muted: #777b70;
+        --line: #c9c2b1;
+        --signal: #d64f2a;
+        --signal-soft: #f2ded5;
+        --plate: #0b100d;
+        --plate-line: rgba(243, 239, 228, 0.22);
+        --mint: #9acbb2;
+
+        --sans: "Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif;
+        --serif: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+        --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+        --gutter: clamp(20px, 3.4vw, 52px);
       }
 
       * { box-sizing: border-box; }
 
-      html, body {
+      html {
+        scroll-behavior: smooth;
+        background: var(--paper);
+      }
+
+      body {
         margin: 0;
-        min-height: 100%;
-        background:
-          radial-gradient(1100px 520px at 12% -10%, rgba(79, 209, 197, 0.09), transparent 60%),
-          radial-gradient(900px 500px at 92% 0%, rgba(79, 130, 209, 0.07), transparent 55%),
-          var(--bg);
-        color: var(--text);
+        min-height: 100vh;
+        color: var(--ink);
+        background: var(--paper);
         font-family: var(--sans);
         font-size: 15px;
-        line-height: 1.55;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
       }
 
-      body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        background-image:
-          linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
-        background-size: 44px 44px;
-        mask-image: radial-gradient(circle at 50% 0%, black, transparent 75%);
-        z-index: 0;
+      ::selection { background: var(--ink); color: var(--paper); }
+
+      button, input, select { font: inherit; color: inherit; }
+
+      button { cursor: pointer; }
+
+      :focus-visible {
+        outline: 2px solid var(--signal);
+        outline-offset: 3px;
       }
 
-      .shell {
-        position: relative;
-        z-index: 1;
-        max-width: 1240px;
+      [hidden] { display: none !important; }
+
+      .page {
+        width: min(100%, 1480px);
         margin: 0 auto;
-        padding: 26px 22px 56px;
+        padding: 24px var(--gutter) 64px;
       }
 
-      header.top {
+      /* -------------------------------------------------------------- masthead */
+      .masthead {
         display: flex;
-        align-items: flex-start;
+        align-items: center;
         justify-content: space-between;
-        gap: 18px;
-        flex-wrap: wrap;
-        padding-bottom: 20px;
+        gap: 24px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--ink);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+      }
+
+      .brand-mark {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        background: var(--ink);
+        color: var(--paper);
+      }
+
+      .brand-mark svg { width: 18px; height: 18px; display: block; }
+
+      .brand-name {
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        line-height: 1;
+      }
+
+      /* ------------------------------------------------------------------ hero */
+      .hero {
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: clamp(28px, 6vw, 90px);
+        padding: clamp(30px, 4.2vw, 54px) 0 22px;
+        margin-bottom: clamp(30px, 4vw, 48px);
         border-bottom: 1px solid var(--line);
       }
 
-      .brand { display: flex; gap: 14px; align-items: center; }
-
-      .mark {
-        width: 44px;
-        height: 44px;
-        flex: 0 0 auto;
-        border: 1px solid var(--line-bright);
-        border-radius: 12px;
-        display: grid;
-        place-items: center;
-        background: linear-gradient(160deg, #0e1a20, #0a1116);
-        box-shadow: inset 0 0 24px rgba(79, 209, 197, 0.08);
+      /* A ruler, in the plain sense: small ticks, no embellishment. */
+      .hero::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 5px;
+        pointer-events: none;
+        background-image: repeating-linear-gradient(
+          90deg,
+          var(--line) 0 1px,
+          transparent 1px 22px
+        );
       }
 
-      .mark svg { width: 25px; height: 25px; }
+      .kicker {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 12px;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        font-weight: 500;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+
+      .kicker::before {
+        content: "";
+        width: 26px;
+        height: 1px;
+        background: var(--signal);
+      }
 
       h1 {
         margin: 0;
-        font-size: 21px;
-        letter-spacing: -0.02em;
-        font-weight: 650;
+        font-family: var(--serif);
+        font-size: clamp(68px, 8.7vw, 132px);
+        font-weight: 400;
+        line-height: 0.78;
+        letter-spacing: -0.045em;
       }
 
-      .brand p {
-        margin: 2px 0 0;
-        color: var(--muted);
-        font-size: 12.5px;
-        letter-spacing: 0.01em;
-      }
+      h1 .period { color: var(--signal); }
 
-      .bench {
-        display: flex;
-        gap: 18px;
-        flex-wrap: wrap;
-        align-items: center;
-        padding: 10px 14px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: rgba(12, 18, 24, 0.7);
-        font-family: var(--mono);
-        font-size: 11px;
+      .lede {
+        flex: 0 0 auto;
+        margin: 0 0 5px;
+        font-size: 12px;
+        line-height: 1.6;
+        text-align: right;
         color: var(--muted);
       }
 
-      .bench b { color: var(--text); font-weight: 600; }
-      .bench .dot {
-        width: 7px; height: 7px; border-radius: 50%;
-        background: var(--teal);
-        box-shadow: 0 0 10px var(--teal);
-        display: inline-block;
-        margin-right: 6px;
+      .lede b {
+        display: block;
+        margin-bottom: 3px;
+        font-weight: 600;
+        color: var(--ink-soft);
       }
 
-      .grid {
+      /* -------------------------------------------------------------- workspace */
+      .workspace {
         display: grid;
-        grid-template-columns: minmax(0, 1.72fr) minmax(0, 1fr);
-        gap: 18px;
-        margin-top: 20px;
+        grid-template-columns: minmax(0, 1.52fr) minmax(310px, 0.82fr);
+        gap: clamp(34px, 5vw, 76px);
         align-items: start;
       }
 
-      @media (max-width: 900px) {
-        .grid { grid-template-columns: 1fr; }
+      /* ------------------------------------------------------------ section head */
+      .section-head {
+        display: flex;
+        align-items: baseline;
+        gap: 11px;
+        padding-bottom: 10px;
+        margin-bottom: 18px;
+        border-bottom: 1px solid var(--ink);
       }
 
-      .panel {
-        border: 1px solid var(--line);
-        border-radius: 16px;
-        background: linear-gradient(180deg, rgba(17, 26, 34, 0.85), rgba(9, 14, 19, 0.92));
-        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32);
+      .section-index {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        font-weight: 500;
+        letter-spacing: 0.08em;
+        color: var(--signal);
+      }
+
+      h2 {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+
+      .section-rule {
+        flex: 1;
+        height: 1px;
+        margin-bottom: 4px;
+        background: var(--line);
+      }
+
+      /* ------------------------------------------------------------ radiographic plate */
+      .plate {
+        position: relative;
+        background: var(--plate);
+        border: 1px solid var(--ink);
         overflow: hidden;
       }
-
-      .panel-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 13px 16px;
-        border-bottom: 1px solid var(--line);
-        font-family: var(--mono);
-        font-size: 10.5px;
-        letter-spacing: 0.11em;
-        text-transform: uppercase;
-        color: var(--muted);
-      }
-
-      .tag {
-        font-family: var(--mono);
-        font-size: 10px;
-        letter-spacing: 0.05em;
-        padding: 3px 8px;
-        border-radius: 999px;
-        border: 1px solid var(--line-bright);
-        color: var(--muted);
-        white-space: nowrap;
-      }
-
-      .tag.gpu { color: var(--teal); border-color: var(--teal-dim); background: rgba(79, 209, 197, 0.07); }
-      .tag.cpu { color: var(--amber); border-color: #6b4a20; background: rgba(246, 173, 85, 0.07); }
 
       .drop {
-        margin: 16px;
-        border: 1px dashed var(--line-bright);
-        border-radius: 12px;
-        min-height: 220px;
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: clamp(20px, 3vw, 32px);
+        min-height: clamp(400px, 43vw, 540px);
+        padding: 36px 24px;
+        background: var(--plate);
+        color: var(--paper);
+        text-align: center;
+        cursor: pointer;
+        transition: background-color 180ms ease;
+      }
+
+      .drop:hover,
+      .drop.dragover { background: #111a15; }
+
+      .drop.dragover { box-shadow: inset 0 0 0 1px var(--signal); }
+
+      .drop-art {
+        width: clamp(148px, 20vw, 224px);
+        color: var(--mint);
+        opacity: 0.6;
+        transition: color 180ms ease, opacity 180ms ease, transform 240ms ease;
+      }
+
+      .drop-art svg { display: block; width: 100%; height: auto; }
+
+      .drop:hover .drop-art,
+      .drop.dragover .drop-art {
+        color: #c9e8d8;
+        opacity: 0.9;
+        transform: translateY(-3px);
+      }
+
+      .drop-copy { display: grid; gap: 5px; }
+
+      .drop strong {
+        font-family: var(--serif);
+        font-size: clamp(24px, 2.5vw, 32px);
+        font-weight: 400;
+        line-height: 1;
+        letter-spacing: -0.015em;
+      }
+
+      .drop-sub {
+        display: block;
+        font-size: 11.5px;
+        color: rgba(243, 239, 228, 0.58);
+      }
+
+      .formats {
+        display: block;
+        margin-top: 9px;
+        font-family: var(--mono);
+        font-size: 8.5px;
+        letter-spacing: 0.14em;
+        color: rgba(243, 239, 228, 0.38);
+      }
+
+      /* After a study is loaded the drop zone becomes the plate's title bar. */
+      .drop.compact {
+        flex-direction: row;
+        justify-content: flex-start;
+        gap: 9px;
+        min-height: 0;
+        padding: 10px 13px;
+        text-align: left;
+        background: #0e1511;
+        border-bottom: 1px solid var(--plate-line);
+      }
+
+      .drop.compact:hover,
+      .drop.compact.dragover { background: #152019; }
+
+      .drop.compact .drop-art { display: none; }
+
+      .drop.compact .drop-copy {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .drop.compact .drop-visual {
+        display: block;
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        border: 0;
+        background: none;
+        color: var(--mint);
+      }
+
+      .drop.compact .drop-visual svg { width: 15px; height: 15px; }
+
+      .drop.compact strong { display: none; }
+      .drop.compact .drop-sub,
+      .drop.compact .formats { display: none; }
+
+      .drop.compact .drop-copy::after {
+        content: "Replace radiograph";
+        font-family: var(--mono);
+        font-size: 8.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: rgba(243, 239, 228, 0.62);
+      }
+
+      .drop.compact:hover .drop-copy::after { color: var(--paper); }
+
+      /* The arrow / upload glyph in the empty plate. */
+      .drop-visual {
         display: grid;
         place-items: center;
-        text-align: center;
-        padding: 26px;
-        cursor: pointer;
-        transition: border-color 0.15s ease, background 0.15s ease;
-        background:
-          repeating-linear-gradient(45deg, rgba(255,255,255,0.012) 0 10px, transparent 10px 20px);
+        width: 42px;
+        height: 42px;
+        border: 1px solid var(--plate-line);
+        color: var(--paper);
       }
 
-      .drop:hover, .drop.dragover {
-        border-color: var(--teal-dim);
-        background: rgba(79, 209, 197, 0.04);
-      }
-
-      .drop.compact {
-        min-height: 0;
-        padding: 12px;
-        margin-bottom: 10px;
-      }
-
-      .drop.compact .drop-visual { display: none; }
-      .drop.compact .formats { display: none; }
-      .drop.compact strong { font-size: 12.5px; }
-      .drop.compact span { font-size: 11.5px; }
-
-      .drop strong { display: block; font-size: 14px; margin-bottom: 4px; }
-      .drop span { color: var(--muted); font-size: 12.5px; }
-      .drop .formats {
+      .drop-visual svg {
         display: block;
-        margin-top: 12px;
+        width: 18px;
+        height: 18px;
+      }
+
+      /* Compact bar hides the standalone glyph; keep markup consistent. */
+      .drop:not(.compact) .drop-visual { display: none; }
+
+      .file-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 9px;
         font-family: var(--mono);
-        font-size: 10.5px;
-        letter-spacing: 0.08em;
-        color: #5f7787;
+        font-size: 9px;
+        letter-spacing: 0.045em;
+        color: var(--muted);
       }
 
-      .drop-visual {
-        width: 58px; height: 58px;
-        margin: 0 auto 14px;
-        border-radius: 14px;
-        border: 1px solid var(--line-bright);
-        display: grid; place-items: center;
-        color: var(--teal);
-        background: rgba(79, 209, 197, 0.05);
+      .file-line::before {
+        content: "";
+        width: 5px;
+        height: 5px;
+        flex: 0 0 auto;
+        background: var(--signal);
       }
 
+      /* ---------------------------------------------------------------- preview */
       .preview-wrap {
         position: relative;
-        margin: 0 16px 16px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        overflow: hidden;
-        background: #03060a;
+        z-index: 1;
         display: none;
+        width: fit-content;
+        max-width: 100%;
+        margin: 0 auto;
+        padding: 0;
+        background: #070b09;
       }
 
-      .preview-wrap.visible { display: block; }
-      .preview-wrap canvas { display: block; width: 100%; height: auto; }
+      .preview-wrap.visible { display: flex; }
+
+      .preview-wrap canvas {
+        display: block;
+        width: auto;
+        height: auto;
+        max-width: 100%;
+        max-height: 66vh;
+        object-fit: contain;
+      }
 
       .bbox {
         position: absolute;
-        border: 1.5px solid var(--teal);
-        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 0 22px rgba(79, 209, 197, 0.28);
-        border-radius: 3px;
-        pointer-events: none;
         display: none;
+        border: 1px solid var(--signal);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+        pointer-events: none;
       }
 
       .bbox.visible { display: block; }
+
       .bbox::after {
-        content: "HAND ROI";
+        content: "HAND";
         position: absolute;
-        top: -20px;
-        left: -1.5px;
-        background: var(--teal);
-        color: #04211f;
+        top: 5px;
+        left: 5px;
+        padding: 2px 5px;
+        background: var(--signal);
+        color: var(--paper);
         font-family: var(--mono);
-        font-size: 9px;
-        letter-spacing: 0.09em;
-        padding: 2px 6px;
-        border-radius: 3px 3px 0 0;
+        font-size: 7.5px;
+        font-weight: 500;
+        letter-spacing: 0.13em;
       }
 
-      .controls {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 16px;
-        padding: 0 16px 16px;
-        align-items: flex-end;
+      /* --------------------------------------------------------------- controls */
+      .instrument {
+        display: grid;
+        grid-template-columns: 0.9fr 1fr 1fr;
+        margin-top: 20px;
+        border-top: 1px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
       }
 
-      .field { display: grid; gap: 6px; }
+      .field {
+        min-width: 0;
+        padding: 13px 17px 15px;
+      }
+
+      .field + .field { border-left: 1px solid var(--line); }
+
       .field label {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
         font-family: var(--mono);
-        font-size: 10px;
-        letter-spacing: 0.1em;
+        font-size: 8.5px;
+        font-weight: 500;
+        letter-spacing: 0.14em;
         text-transform: uppercase;
         color: var(--muted);
       }
 
-      select, input[type="range"] {
-        font-family: var(--sans);
-        color: var(--text);
-        background: #0a1218;
-        border: 1px solid var(--line-bright);
-        border-radius: 8px;
-        padding: 8px 10px;
-        font-size: 13px;
-        min-width: 132px;
+      .field output {
+        font-family: var(--mono);
+        font-size: 9px;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+        color: var(--signal);
       }
 
-      select:focus, input:focus { outline: 1px solid var(--teal-dim); outline-offset: 1px; }
-
-      input[type="range"] { min-width: 110px; padding: 0; accent-color: var(--teal); height: 30px; }
-
-      .btn-row { display: flex; gap: 10px; flex-wrap: wrap; padding: 0 16px 16px; }
-
-      button {
-        font-family: var(--sans);
-        font-size: 13.5px;
-        font-weight: 600;
-        border-radius: 9px;
-        padding: 10px 18px;
-        border: 1px solid var(--line-bright);
-        background: #101c24;
-        color: var(--text);
+      select {
+        width: 100%;
+        margin-top: 7px;
+        padding: 0 24px 0 0;
+        appearance: none;
+        border: 0;
+        border-radius: 0;
+        background-color: transparent;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7' viewBox='0 0 10 7'%3E%3Cpath d='M1 1.5 5 5.5l4-4' fill='none' stroke='%23d64f2a' stroke-width='1.4'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 1px center;
+        color: var(--ink);
+        font-family: var(--serif);
+        font-size: 22px;
+        line-height: 1.2;
         cursor: pointer;
-        transition: transform 0.08s ease, filter 0.15s ease, background 0.15s ease;
       }
 
-      button:hover:not(:disabled) { filter: brightness(1.15); }
-      button:active:not(:disabled) { transform: translateY(1px); }
-      button:disabled { opacity: 0.45; cursor: not-allowed; }
+      input[type="range"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 100%;
+        height: 22px;
+        margin: 7px 0 0;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 1px;
+        background: var(--ink-soft);
+      }
+
+      input[type="range"]::-webkit-slider-thumb {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 11px;
+        height: 11px;
+        margin-top: -5px;
+        border: 1.5px solid var(--ink);
+        border-radius: 0;
+        background: var(--paper);
+      }
+
+      input[type="range"]::-moz-range-track {
+        height: 1px;
+        background: var(--ink-soft);
+      }
+
+      input[type="range"]::-moz-range-thumb {
+        width: 9px;
+        height: 9px;
+        border: 1.5px solid var(--ink);
+        border-radius: 0;
+        background: var(--paper);
+      }
+
+      input[type="range"]:focus-visible { outline-offset: 4px; }
+
+      /* ---------------------------------------------------------------- actions */
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+        margin-top: 18px;
+      }
 
       button.primary {
-        background: linear-gradient(180deg, #59e0d3, #3aa79d);
-        border-color: #6be8db;
-        color: #032421;
-        min-width: 168px;
+        position: relative;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        height: 58px;
+        padding: 0 20px;
+        border: 1px solid var(--ink);
+        border-radius: 0;
+        background: var(--ink);
+        color: var(--paper);
+        font-family: var(--serif);
+        font-size: 21px;
+        text-align: left;
+        transition: background-color 160ms ease, border-color 160ms ease;
       }
 
-      .hint {
-        padding: 0 16px 16px;
-        color: #5f7787;
-        font-size: 11.5px;
+      button.primary::after {
+        content: "→";
+        font-family: var(--sans);
+        font-size: 19px;
+        line-height: 1;
+        transition: transform 160ms ease;
+      }
+
+      button.primary:hover:not(:disabled) {
+        background: var(--signal);
+        border-color: var(--signal);
+      }
+
+      button.primary:hover:not(:disabled)::after { transform: translateX(4px); }
+
+      button.primary:disabled {
+        background: transparent;
+        border-color: var(--line);
+        color: var(--muted);
+        cursor: not-allowed;
+      }
+
+      button.primary:disabled::after { opacity: 0.5; transform: none; }
+
+      button.reset {
+        flex: 0 0 auto;
+        padding: 6px 0;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+        background: none;
+        color: var(--muted);
         font-family: var(--mono);
+        font-size: 8.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        transition: color 140ms ease, border-color 140ms ease;
+      }
+
+      button.reset:hover:not(:disabled) {
+        color: var(--ink);
+        border-color: var(--ink);
+      }
+
+      button.reset:disabled { opacity: 0.45; cursor: not-allowed; }
+
+      .hint {
+        margin: 13px 0 0;
+        font-size: 10.5px;
+        color: var(--muted);
       }
 
       .error {
-        margin: 0 16px 16px;
-        border: 1px solid #6d2f2f;
-        background: rgba(252, 129, 129, 0.07);
-        color: #ffc9c9;
-        border-radius: 9px;
-        padding: 10px 12px;
-        font-size: 12.5px;
         display: none;
+        margin-top: 16px;
+        padding: 11px 13px;
+        border-left: 2px solid var(--signal);
+        background: var(--signal-soft);
+        color: #77280f;
+        font-size: 11.5px;
+        line-height: 1.5;
         white-space: pre-wrap;
       }
 
       .error.visible { display: block; }
 
-      .result {
-        padding: 18px 16px 16px;
-        border-bottom: 1px solid var(--line);
+      /* ------------------------------------------------------------- assessment */
+      .assess {
+        position: sticky;
+        top: 22px;
+        display: flex;
+        flex-direction: column;
+        align-self: start;
+        padding-left: clamp(26px, 3.4vw, 48px);
+        border-left: 1px solid var(--line);
+      }
+
+      .assess-body {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        padding-top: clamp(24px, 3.6vw, 46px);
+      }
+
+      .empty { padding: 0; }
+
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 clamp(34px, 4vw, 52px);
+        font-family: var(--mono);
+        font-size: 8.5px;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .status::before {
+        content: "";
+        width: 5px;
+        height: 5px;
+        background: var(--signal);
+      }
+
+      /* A film registration target: alignment, not decoration for its own sake. */
+      .reticle {
+        position: relative;
+        width: clamp(112px, 12vw, 158px);
+        aspect-ratio: 1;
+        margin: 0 0 clamp(34px, 4.5vw, 56px);
+        border: 1px solid var(--line);
+        border-radius: 50%;
+      }
+
+      .reticle::before,
+      .reticle::after {
+        content: "";
+        position: absolute;
+        background: var(--line);
+      }
+
+      .reticle::before {
+        top: -18px;
+        bottom: -18px;
+        left: 50%;
+        width: 1px;
+      }
+
+      .reticle::after {
+        top: 50%;
+        left: -18px;
+        right: -18px;
+        height: 1px;
+      }
+
+      .reticle span {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 7px;
+        height: 7px;
+        background: var(--signal);
+        transform: translate(-50%, -50%);
+      }
+
+      .empty-copy {
+        max-width: 24ch;
+        margin: 0;
+        font-size: 13px;
+        line-height: 1.55;
+        color: var(--ink-soft);
       }
 
       .result-label {
+        margin: 0 0 17px;
         font-family: var(--mono);
-        font-size: 10px;
-        letter-spacing: 0.11em;
+        font-size: 8.5px;
+        letter-spacing: 0.15em;
         text-transform: uppercase;
         color: var(--muted);
-        margin-bottom: 4px;
       }
 
       .age {
-        font-family: var(--mono);
-        font-size: 46px;
-        line-height: 1.05;
-        letter-spacing: -0.045em;
-        color: var(--teal);
-        font-weight: 600;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        font-family: var(--serif);
+        font-size: clamp(92px, 10.3vw, 152px);
+        font-weight: 400;
+        line-height: 0.74;
+        letter-spacing: -0.055em;
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
       }
 
-      .age small { font-size: 17px; color: var(--muted); letter-spacing: 0; margin-left: 5px; font-weight: 400; }
-      .age-sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-
-      .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); }
-
-      .metric { background: #0b1218; padding: 13px 16px; }
-      .metric .k {
+      .age small {
         font-family: var(--mono);
-        font-size: 9.5px;
-        letter-spacing: 0.1em;
+        font-size: 9px;
+        font-weight: 500;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--signal);
+      }
+
+      .age-sub {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        margin-top: clamp(28px, 3vw, 38px);
+        padding-top: 11px;
+        border-top: 1px solid var(--ink);
+        font-family: var(--serif);
+        font-size: 30px;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .age-sub .unit {
+        font-family: var(--mono);
+        font-size: 8.5px;
+        letter-spacing: 0.15em;
         text-transform: uppercase;
         color: var(--muted);
       }
-      .metric .v { font-family: var(--mono); font-size: 14px; margin-top: 3px; color: var(--text); }
 
-      .placeholder {
-        padding: 34px 18px;
-        text-align: center;
-        color: var(--muted);
-        font-size: 13px;
+      #result-card:not([hidden]) .age {
+        animation: reveal 520ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
       }
 
-      .placeholder .lines {
-        width: 64px; height: 44px; margin: 0 auto 12px;
-        background: linear-gradient(var(--line), var(--line)) 0 0 / 100% 2px no-repeat,
-                    linear-gradient(var(--line), var(--line)) 0 22px / 100% 2px no-repeat;
-        opacity: 0.8;
+      #result-card:not([hidden]) .age-sub {
+        animation: reveal 520ms 70ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
       }
 
-      .meta {
-        padding: 13px 16px;
-        font-family: var(--mono);
-        font-size: 10.5px;
-        color: #5f7787;
-        display: grid;
-        gap: 5px;
-        word-break: break-all;
+      @keyframes reveal {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: translateY(0); }
       }
 
-      .meta b { color: var(--muted); font-weight: 500; }
-
-      .subgrid { display: grid; gap: 14px; }
-
-      .notes {
-        margin-top: 16px;
-        padding: 13px 16px;
-        font-size: 11.5px;
-        color: #6d8493;
+      .disclaimer {
+        margin-top: clamp(38px, 5vw, 64px);
+        padding-top: 11px;
         border-top: 1px solid var(--line);
-      }
-
-      footer.bottom {
-        margin-top: 26px;
-        display: flex;
-        justify-content: space-between;
-        gap: 14px;
-        flex-wrap: wrap;
-        color: #526a79;
-        font-size: 11.5px;
-        font-family: var(--mono);
-        border-top: 1px solid var(--line);
-        padding-top: 16px;
-      }
-
-      .pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        border: 1px solid var(--line);
-        border-radius: 999px;
-        padding: 3px 9px;
-        font-size: 10px;
+        font-size: 9.5px;
+        line-height: 1.55;
         color: var(--muted);
       }
 
-      [hidden] { display: none !important; }
+      /* --------------------------------------------------------------- responsive */
+      @media (max-width: 980px) {
+        .workspace {
+          grid-template-columns: 1fr;
+          gap: 48px;
+        }
+
+        .assess {
+          position: static;
+          padding-left: 0;
+          padding-top: 28px;
+          border-left: 0;
+          border-top: 1px solid var(--ink);
+        }
+
+        .assess-body {
+          min-height: 0;
+          padding-top: 6px;
+        }
+
+        .age { font-size: clamp(92px, 19vw, 156px); }
+      }
+
+      @media (max-width: 680px) {
+        .page { padding-top: 16px; padding-bottom: 36px; }
+
+        .hero {
+          display: block;
+          padding-top: 28px;
+        }
+
+        h1 { font-size: clamp(62px, 20vw, 92px); }
+
+        .lede {
+          margin-top: 20px;
+          text-align: left;
+        }
+
+        .drop { min-height: 360px; }
+
+        .instrument { grid-template-columns: 1fr; }
+
+        .field + .field {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+        }
+
+        .actions {
+          flex-wrap: wrap;
+          gap: 14px;
+        }
+
+        button.primary {
+          flex: 1 0 100%;
+          height: 54px;
+        }
+
+        .file-line { font-size: 8.5px; }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        html { scroll-behavior: auto; }
+      }
     </style>
   </head>
   <body>
-    <div class="shell">
-      <header class="top">
+    <div class="page">
+      <header class="masthead">
         <div class="brand">
-          <div class="mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M7 3v4M12 2v5M17 3v4" stroke="#4fd1c5" />
-              <path d="M5 7h14l1.5 6.5a6.5 6.5 0 0 1-6.3 8H9.8a6.5 6.5 0 0 1-6.3-8L5 7Z" />
-              <path d="M9 13h6M9 16.5h4" stroke="#4fd1c5" opacity=".8" />
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="currentColor">
+              <rect x="12" y="8" width="8" height="16" rx="4" />
+              <circle cx="12" cy="9" r="3.4" />
+              <circle cx="20" cy="9" r="3.4" />
+              <circle cx="12" cy="23" r="3.4" />
+              <circle cx="20" cy="23" r="3.4" />
             </svg>
-          </div>
-          <div>
-            <h1>Pediatric Bone Age</h1>
-            <p>Two-stage skeletal maturity assessment · YOLO26n + ConvNeXt · Rust end-to-end</p>
-          </div>
-        </div>
-        <div class="bench" role="status" aria-label="Validated model benchmarks">
-          <span><span class="dot"></span>MODELS LOCKED</span>
-          <span>MAE <b>6.98 mo</b></span>
-          <span>RMSE <b>10.74 mo</b></span>
-          <span>mAP@50 <b>98.35%</b></span>
+          </span>
+          <span class="brand-name">Ossify</span>
         </div>
       </header>
 
-      <div class="grid">
-        <section class="panel" aria-labelledby="study-title">
-          <div class="panel-head">
-            <span id="study-title">Study Workspace</span>
-            <span class="tag" id="renderer-tag">renderer: detecting…</span>
+      <section class="hero" aria-labelledby="page-title">
+        <div>
+          <p class="kicker">Pediatric</p>
+          <h1 id="page-title">Bone Age<span class="period">.</span></h1>
+        </div>
+        <p class="lede">
+          <b>Skeletal maturity</b>
+          from a single hand radiograph.
+        </p>
+      </section>
+
+      <main class="workspace">
+        <section class="study" aria-labelledby="study-title">
+          <div class="section-head">
+            <span class="section-index">01</span>
+            <h2 id="study-title">Study</h2>
+            <span class="section-rule"></span>
           </div>
 
-          <div class="drop" id="drop-zone" role="button" tabindex="0" aria-label="Upload hand radiograph">
-            <div>
-              <div class="drop-visual" aria-hidden="true">
-                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 16V4m0 0L7 9m5-5 5 5" />
-                  <path d="M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16" />
+          <div class="plate">
+            <div
+              class="drop"
+              id="drop-zone"
+              role="button"
+              tabindex="0"
+              aria-label="Upload a hand radiograph"
+              aria-describedby="file-name"
+            >
+              <div class="drop-art" aria-hidden="true">
+                <svg viewBox="0 0 220 300" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+                  <!-- carpal cluster -->
+                  <g opacity="0.85">
+                    <circle cx="87" cy="242" r="6" />
+                    <circle cx="99" cy="236" r="6.5" />
+                    <circle cx="111" cy="234" r="6" />
+                    <circle cx="123" cy="237" r="6" />
+                    <circle cx="133" cy="243" r="5.5" />
+                    <circle cx="88" cy="255" r="5.5" />
+                    <circle cx="101" cy="250" r="6" />
+                    <circle cx="114" cy="248" r="6" />
+                    <circle cx="126" cy="251" r="5.5" />
+                    <circle cx="137" cy="256" r="5" />
+                  </g>
+                  <!-- metacarpals -->
+                  <path d="M91 230 62 158" />
+                  <path d="M105 228 100 147" />
+                  <path d="M116 228 126 146" />
+                  <path d="M128 232 152 154" />
+                  <path d="M135 239 174 181" />
+                  <!-- phalanges: index -->
+                  <path d="M62 158 52 118" />
+                  <path d="M52 118 47 84" />
+                  <path d="M47 84 46 62" />
+                  <!-- phalanges: middle -->
+                  <path d="M100 147 97 105" />
+                  <path d="M97 105 96 73" />
+                  <path d="M96 73 97 51" />
+                  <!-- phalanges: ring -->
+                  <path d="M126 146 132 108" />
+                  <path d="M132 108 137 78" />
+                  <path d="M137 78 139 58" />
+                  <!-- phalanges: little -->
+                  <path d="M152 154 163 123" />
+                  <path d="M163 123 172 98" />
+                  <path d="M172 98 177 81" />
+                  <!-- thumb -->
+                  <path d="M78 207 51 193" />
+                  <path d="M51 193 33 174" />
+                  <!-- joints -->
+                  <g fill="currentColor" stroke="none">
+                    <circle cx="62" cy="158" r="2.4" />
+                    <circle cx="100" cy="147" r="2.4" />
+                    <circle cx="126" cy="146" r="2.4" />
+                    <circle cx="152" cy="154" r="2.4" />
+                    <circle cx="174" cy="181" r="2.4" />
+                    <circle cx="52" cy="118" r="2.2" />
+                    <circle cx="47" cy="84" r="2.2" />
+                    <circle cx="97" cy="105" r="2.2" />
+                    <circle cx="96" cy="73" r="2.2" />
+                    <circle cx="132" cy="108" r="2.2" />
+                    <circle cx="137" cy="78" r="2.2" />
+                    <circle cx="163" cy="123" r="2.2" />
+                    <circle cx="172" cy="98" r="2.2" />
+                    <circle cx="51" cy="193" r="2.2" />
+                    <circle cx="33" cy="174" r="2.2" />
+                  </g>
+                  <!-- wrist -->
+                  <path d="M91 262 91 286" opacity="0.55" />
+                  <path d="M135 264 141 286" opacity="0.55" />
+                  <path d="M91 286 141 286" opacity="0.55" />
                 </svg>
               </div>
-              <strong>Drop a hand radiograph</strong>
-              <span>or click to select a file from this device</span>
-              <span class="formats">PNG · JPG · JPEG · WEBP — processed in memory, never stored</span>
+              <div class="drop-copy">
+                <strong>Drop a hand radiograph</strong>
+                <span class="drop-sub">or choose a file from this device</span>
+                <span class="formats">PNG / JPG / WEBP</span>
+              </div>
+              <div class="drop-visual" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5" />
+                  <path d="M4.5 15.5v2.8A2.2 2.2 0 0 0 6.7 20.5h10.6a2.2 2.2 0 0 0 2.2-2.2v-2.8" />
+                </svg>
+              </div>
+            </div>
+            <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+
+            <div class="preview-wrap" id="preview-wrap">
+              <canvas id="preview-canvas" aria-label="Radiograph preview"></canvas>
+              <div class="bbox" id="bbox"></div>
             </div>
           </div>
-          <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
-          <div class="hint" id="file-name">No study loaded.</div>
 
-          <div class="preview-wrap" id="preview-wrap">
-            <canvas id="preview-canvas" aria-label="Radiograph preview"></canvas>
-            <div class="bbox" id="bbox"></div>
-          </div>
+          <div class="file-line" id="file-name">No radiograph loaded.</div>
 
-          <div class="controls">
+          <div class="instrument">
             <div class="field">
               <label for="sex">Patient sex</label>
               <select id="sex">
@@ -509,81 +1007,59 @@
               </select>
             </div>
             <div class="field">
-              <label for="brightness">Brightness <span id="brightness-val">0.00</span></label>
+              <label for="brightness">Brightness <output id="brightness-val" for="brightness">0.00</output></label>
               <input id="brightness" type="range" min="-0.35" max="0.35" step="0.01" value="0" />
             </div>
             <div class="field">
-              <label for="contrast">Contrast <span id="contrast-val">0.00</span></label>
+              <label for="contrast">Contrast <output id="contrast-val" for="contrast">0.00</output></label>
               <input id="contrast" type="range" min="-0.6" max="0.9" step="0.01" value="0" />
             </div>
           </div>
 
-          <div class="btn-row">
+          <div class="actions">
             <button class="primary" id="predict-btn" disabled>Assess bone age</button>
-            <button id="reset-btn" disabled>Clear</button>
+            <button class="reset" id="reset-btn" disabled>Clear</button>
           </div>
 
           <div class="error" id="error" role="alert"></div>
-          <div class="hint" style="padding-top: 0">
-            Window/level is applied on the GPU (WebGPU) and falls back to Canvas2D automatically.
-          </div>
+
+          <p class="hint">Brightness and contrast affect the preview only.</p>
         </section>
 
-        <aside class="panel" aria-labelledby="result-title">
-          <div class="panel-head">
-            <span id="result-title">Assessment</span>
-            <span class="tag" id="latency-tag" hidden>—</span>
+        <aside class="assess" aria-labelledby="result-title">
+          <div class="section-head">
+            <span class="section-index">02</span>
+            <h2 id="result-title">Assessment</h2>
+            <span class="section-rule"></span>
           </div>
 
-          <div id="result-empty" class="placeholder">
-            <div class="lines" aria-hidden="true"></div>
-            Awaiting a study.<br />
-            Results appear here after inference.
-          </div>
+          <div class="assess-body">
+            <div id="result-empty" class="empty">
+              <p class="status">Awaiting a study</p>
+              <div class="reticle" aria-hidden="true"><span></span></div>
+              <p class="empty-copy">
+                Load a radiograph to estimate skeletal maturity.
+              </p>
+            </div>
 
-          <div id="result-card" hidden>
-            <div class="result">
-              <div class="result-label">Estimated bone age</div>
-              <div class="age"><span id="age-months">—</span><small>months</small></div>
-              <div class="age-sub"><span id="age-years">—</span> years · holdout MAE 6.98 mo</div>
-            </div>
-            <div class="metrics">
-              <div class="metric">
-                <div class="k">Detector confidence</div>
-                <div class="v" id="hand-confidence">—</div>
+            <div id="result-card" hidden>
+              <p class="result-label">Estimated bone age</p>
+              <div class="age">
+                <span id="age-months">—</span>
+                <small>months</small>
               </div>
-              <div class="metric">
-                <div class="k">Server latency</div>
-                <div class="v" id="inference-ms">—</div>
+              <div class="age-sub">
+                <span id="age-years">—</span>
+                <span class="unit">years</span>
               </div>
-              <div class="metric">
-                <div class="k">Hand ROI (norm.)</div>
-                <div class="v" id="bbox-coords">—</div>
-              </div>
-              <div class="metric">
-                <div class="k">Stage 1 mAP@50</div>
-                <div class="v">98.35%</div>
-              </div>
-            </div>
-            <div class="meta">
-              <div><b>endpoint</b> <span id="endpoint-used">—</span></div>
-              <div><b>renderer</b> <span id="renderer-used">—</span></div>
             </div>
           </div>
 
-          <div class="notes">
-            Sex is a model input and drives the FiLM conditioning. Estimates are for
-            research and education; not a diagnosis. Always correlate with clinical
-            history and a radiologist.
-          </div>
+          <p class="disclaimer">
+            Not a diagnosis — correlate with clinical findings.
+          </p>
         </aside>
-      </div>
-
-      <footer class="bottom">
-        <span>BONE-AGE-AI · RUST INFERENCE + WASM UI</span>
-        <span class="pill">zero-cost deployment</span>
-        <span>images processed in RAM · no patient data logged</span>
-      </footer>
+      </main>
     </div>
   </body>
 </html>

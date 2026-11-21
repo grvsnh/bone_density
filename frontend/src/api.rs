@@ -21,14 +21,11 @@ pub struct PredictResponse {
     pub bone_age_months: f32,
     pub bone_age_years: f32,
     pub hand_bbox_norm: [f32; 4],
-    pub hand_confidence: f32,
-    pub inference_ms: f32,
 }
 
 #[derive(Debug, Clone)]
 pub struct Prediction {
     pub response: PredictResponse,
-    pub endpoint: String,
 }
 
 const STORAGE_KEY: &str = "boneage.backendUrls";
@@ -121,8 +118,8 @@ fn is_localhost() -> bool {
 pub async fn predict(file: &File, sex: &str, endpoints: &[String]) -> Result<Prediction, String> {
     if endpoints.is_empty() {
         return Err(
-            "No inference endpoint configured. Set <meta name=\"bone-age-backend\"> or run \
-             localStorage.setItem(\"boneage.backendUrls\", \"https://your-space.hf.space\")."
+            "No assessment service is configured. Start the API on port 7860 or set a \
+             backend URL."
                 .to_owned(),
         );
     }
@@ -131,12 +128,7 @@ pub async fn predict(file: &File, sex: &str, endpoints: &[String]) -> Result<Pre
 
     for endpoint in endpoints {
         match post_predict(file, sex, endpoint).await {
-            Ok(response) => {
-                return Ok(Prediction {
-                    response,
-                    endpoint: endpoint.clone(),
-                });
-            }
+            Ok(response) => return Ok(Prediction { response }),
             Err(PredictError::Client(message)) => {
                 // 4xx means the request itself was bad: retrying other
                 // endpoints would not help and would double the wait.

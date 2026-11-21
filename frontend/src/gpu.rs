@@ -79,15 +79,13 @@ impl Preview {
                     &JsValue::from_str("WebGPU init failed; falling back to Canvas2D:"),
                     &JsValue::from_str(&error),
                 );
-                Preview::Cpu(CpuPreview::new(canvas))
+                // A failed WebGPU attempt may already have claimed the canvas
+                // with a WebGPU context, which permanently blocks
+                // `getContext("2d")`. Replace the element so the fallback can
+                // actually draw.
+                let fresh = replace_with_fresh_canvas(&canvas);
+                Preview::Cpu(CpuPreview::new(fresh))
             }
-        }
-    }
-
-    pub fn mode(&self) -> &'static str {
-        match self {
-            Preview::Gpu(_) => "WebGPU",
-            Preview::Cpu(_) => "Canvas2D fallback",
         }
     }
 
@@ -104,6 +102,30 @@ impl Preview {
             Preview::Cpu(cpu) => cpu.set_levels(brightness, contrast),
         }
     }
+
+    /// Force a repaint. Needed after the canvas becomes visible: a WebGPU frame
+    /// rendered while the element was `display:none` may never be presented.
+    pub fn redraw(&mut self) {
+        match self {
+            Preview::Gpu(gpu) => gpu.render(),
+            Preview::Cpu(cpu) => cpu.apply_filter(),
+        }
+    }
+}
+
+/// Clone the canvas element and swap it into the DOM. Used only when a failed
+/// WebGPU initialization has locked the original canvas to a WebGPU context.
+fn replace_with_fresh_canvas(canvas: &HtmlCanvasElement) -> HtmlCanvasElement {
+    let fresh = canvas
+        .clone_node_with_deep(true)
+        .ok()
+        .and_then(|node| node.dyn_into::<HtmlCanvasElement>().ok())
+        .unwrap_or_else(|| canvas.clone());
+
+    if let Some(parent) = canvas.parent_node() {
+        let _ = parent.replace_child(&fresh, canvas);
+    }
+    fresh
 }
 
 fn webgpu_available() -> bool {
@@ -513,7 +535,12 @@ impl CpuPreview {
         ) {
             Ok(data) => {
                 if let Some(context) = &self.context {
-                    let _ = context.put_image_data(&data, 0.0, 0.0);
+                    if let Err(error) = context.put_image_data(&data, 0.0, 0.0) {
+                        web_sys::console::error_2(
+                            &JsValue::from_str("Canvas2D putImageData failed"),
+                            &error,
+                        );
+                    }
                 }
                 self.apply_filter();
             }

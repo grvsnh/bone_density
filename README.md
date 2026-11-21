@@ -59,7 +59,9 @@ artifacts in [`ml/`](./ml) are frozen; see [`benchmark_report.json`](./ml/benchm
 └── .github/workflows/deploy-frontend.yml
 ```
 
-## Quick start
+## Run it locally
+
+Two terminals. Nothing is deployed, no Docker required.
 
 ### Prerequisites
 
@@ -72,54 +74,72 @@ rustup target add wasm32-unknown-unknown
 cargo install --locked trunk
 ```
 
-### 1. Backend (http://127.0.0.1:7860)
+### Terminal 1 — inference API
 
 ```bash
 cd backend
-cargo run --release
+MODEL_DIR=../ml BIND_ADDR=127.0.0.1 PORT=7860 cargo run --release
 ```
 
-Weights are read from `../ml` by default. Point it elsewhere with
+Wait for `models loaded` in the log. Verify it:
+
+```bash
+curl http://127.0.0.1:7860/health
+# {"device":"cpu","models_loaded":true,"status":"ok"}
+
+curl -X POST http://127.0.0.1:7860/predict \
+  -F "image=@hand.jpg" \
+  -F "sex=male"
+```
+
+Weights are read from `../ml` by default. Point them elsewhere with
 `MODEL_DIR=/path/to/weights`, or use the Hub:
 
 ```bash
 MODEL_REPO=your-user/bone-age-onnx cargo run --release
 ```
 
-```bash
-curl localhost:7860/health
-# {"device":"cpu","models_loaded":true,"status":"ok"}
-
-curl -X POST localhost:7860/predict \
-  -F "image=@hand.png" \
-  -F "sex=male"
-```
-
-### 2. Frontend (http://127.0.0.1:8080)
+### Terminal 2 — web UI
 
 ```bash
 cd frontend
 trunk serve
 ```
 
-On localhost the app automatically calls `http://127.0.0.1:7860`. For any other
-backend, set the meta tag in `index.html` or use the browser console:
+Trunk watches the Rust and HTML, rebuilds on save, and serves the app at
+**http://127.0.0.1:8080**. On localhost it automatically calls the API at
+`http://127.0.0.1:7860`.
+
+If `trunk` is not on your `PATH` yet, install it once with
+`cargo install --locked trunk`.
+
+If you only want to serve an already-built bundle:
+
+```bash
+cd frontend
+trunk build --release
+cd dist && python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+To stop either process, press `Ctrl+C` in its terminal.
+
+For any other backend, set the meta tag in `index.html` or use the browser
+console:
 
 ```js
 localStorage.setItem("boneage.backendUrls", "https://your-space.hf.space");
 location.reload();
 ```
 
-Open the page, drop a hand radiograph, choose the patient's sex, and press
-**Assess bone age**. The preview badge shows **WebGPU** or **Canvas2D fallback**.
+Drop a hand radiograph, choose the patient's sex, and press **Assess bone age**.
 
-### 3. Tests
+### Tests
 
 ```bash
 cd backend  && cargo test && cargo fmt --check
-cd frontend && cargo fmt --check
-cargo check --target wasm32-unknown-unknown   # in frontend/
-trunk build --release                          # in frontend/
+cd frontend && cargo fmt --check \
+  && cargo check --target wasm32-unknown-unknown \
+  && trunk build --release
 ```
 
 ## API
